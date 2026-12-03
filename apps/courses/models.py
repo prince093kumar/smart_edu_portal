@@ -33,6 +33,13 @@ class Course(models.Model):
     )
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='courses')
     thumbnail = models.ImageField(upload_to='course_thumbnails/', blank=True, null=True)
+    enrollment_id = models.CharField(
+        max_length=50,
+        blank=True,
+        default='',
+        verbose_name='Enrollment ID',
+        help_text='Optional Enrollment ID. If set, students must enter this ID to enroll. Leave blank for open access.'
+    )
     is_published = models.BooleanField(default=False)
     is_approved = models.BooleanField(
         default=False,
@@ -71,6 +78,10 @@ class Course(models.Model):
     def is_public(self):
         """Course is public to students if and only if approved by admin and published."""
         return self.is_approved and self.is_published
+
+    @property
+    def requires_enrollment_id(self):
+        return bool(self.enrollment_id and self.enrollment_id.strip())
 
     @property
     def total_lessons(self):

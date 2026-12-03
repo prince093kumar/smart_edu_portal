@@ -40,15 +40,32 @@ class ChoiceForm(forms.ModelForm):
 
 
 class AssignmentForm(forms.ModelForm):
+    due_date = forms.DateTimeField(
+        input_formats=['%Y-%m-%d', '%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={
+                'class': TW_INPUT,
+                'type': 'date',
+                'onclick': 'try{this.showPicker()}catch(e){}',
+            },
+        ),
+    )
+
     class Meta:
         model = Assignment
         fields = ['title', 'description', 'due_date', 'max_marks', 'file']
         widgets = {
             'title': forms.TextInput(attrs={'class': TW_INPUT}),
             'description': forms.Textarea(attrs={'class': TW_INPUT, 'rows': 4}),
-            'due_date': forms.DateTimeInput(attrs={'class': TW_INPUT, 'type': 'datetime-local'}),
             'max_marks': forms.NumberInput(attrs={'class': TW_INPUT}),
         }
+
+    def clean_due_date(self):
+        due_date = self.cleaned_data.get('due_date')
+        if due_date and due_date.hour == 0 and due_date.minute == 0 and due_date.second == 0:
+            due_date = due_date.replace(hour=23, minute=59, second=59)
+        return due_date
 
 
 class SubmissionForm(forms.ModelForm):

@@ -103,3 +103,9 @@ body {
 input[type="range"] {
   accent-color: var(--primary);
 }
+
+/* Ensure native calendar picker adapts to light/dark theme */
+.dark input[type="date"],
+.dark input[type="datetime-local"] {
+  color-scheme: dark;
+}

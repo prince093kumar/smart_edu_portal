@@ -34,11 +34,11 @@ def unverify_selected_teachers(modeladmin, request, queryset):
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ('username', 'email', 'role', 'is_teacher_verified_display', 'is_staff', 'is_active')
-    list_filter = ('role', 'is_staff', 'is_active')
+    list_display = ('username', 'email', 'role', 'is_teacher_verified_display', 'is_blocked', 'is_staff', 'is_active')
+    list_filter = ('role', 'is_blocked', 'is_staff', 'is_active')
     actions = [verify_selected_teachers, unverify_selected_teachers]
     fieldsets = BaseUserAdmin.fieldsets + (
-        ('Smart Education Role', {'fields': ('role',)}),
+        ('Smart Education Role & Moderation', {'fields': ('role', 'is_blocked', 'block_reason', 'blocked_at')}),
     )
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
         ('Smart Education Role', {'fields': ('role',)}),

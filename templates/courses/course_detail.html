@@ -14,17 +14,28 @@
         <div class="p-6 sm:p-8 space-y-6">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div class="space-y-3 max-w-3xl">
-                    <div class="flex items-center space-x-2">
+                    <div class="flex items-center flex-wrap gap-2">
                         <span class="text-xs font-semibold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-1 rounded">
                             {{ course.category.name|default:"General" }}
                         </span>
+                        {% if course.requires_enrollment_id %}
+                        <span class="text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded inline-flex items-center space-x-1">
+                            <i data-lucide="key-round" class="h-3 w-3"></i>
+                            <span>{% if user == course.teacher or user.is_superuser %}Enrollment ID: {{ course.enrollment_id }}{% else %}Enrollment ID Required{% endif %}</span>
+                        </span>
+                        {% else %}
+                        <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded inline-flex items-center space-x-1">
+                            <i data-lucide="globe" class="h-3 w-3"></i>
+                            <span>Open Access</span>
+                        </span>
+                        {% endif %}
                         <span class="text-xs text-muted-foreground">Instructor: {{ course.teacher.get_full_name|default:course.teacher.username }}</span>
                     </div>
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">{{ course.title }}</h1>
                     <p class="text-sm text-muted-foreground leading-relaxed">{{ course.description }}</p>
                 </div>
 
-                <div class="flex flex-col sm:flex-row lg:flex-col gap-3 min-w-[220px]">
+                <div class="flex flex-col sm:flex-row lg:flex-col gap-3 min-w-[240px]">
                     {% if user.is_authenticated %}
                         {% if is_enrolled %}
                         <div class="p-4 rounded-lg bg-muted border border-border space-y-2">
@@ -37,12 +48,23 @@
                             </div>
                         </div>
                         {% elif user.is_student %}
-                        <form method="post" action="{% url 'courses:enroll' course.slug %}">
+                        <form method="post" action="{% url 'courses:enroll' course.slug %}" class="space-y-2">
                             {% csrf_token %}
+                            {% if course.requires_enrollment_id %}
+                            <div>
+                                <input type="text" name="enrollment_id" required placeholder="Enter Enrollment ID" class="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:ring-2 focus:ring-primary focus:outline-none">
+                                <p class="text-[11px] text-muted-foreground mt-1">Enter the Enrollment ID shared by your instructor.</p>
+                            </div>
+                            <button type="submit" class="w-full py-2.5 px-4 rounded-md bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 shadow transition flex items-center justify-center space-x-2">
+                                <i data-lucide="key-round" class="h-4 w-4"></i>
+                                <span>Verify &amp; Enroll</span>
+                            </button>
+                            {% else %}
                             <button type="submit" class="w-full py-3 px-4 rounded-md bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 shadow transition flex items-center justify-center space-x-2">
                                 <i data-lucide="user-plus" class="h-4 w-4"></i>
                                 <span>Enroll in Course</span>
                             </button>
+                            {% endif %}
                         </form>
                         {% endif %}
                     {% else %}
@@ -57,7 +79,11 @@
                     </a>
 
                     {% if user == course.teacher or user.is_superuser %}
-                    <div class="flex items-center gap-2 pt-2 flex-wrap">
+                    <a href="{% url 'courses:students' course.slug %}" class="w-full py-2 px-4 rounded-md bg-primary/10 text-primary font-semibold text-xs hover:bg-primary/20 text-center transition flex items-center justify-center space-x-1.5">
+                        <i data-lucide="users" class="h-4 w-4"></i>
+                        <span>Enrolled Students &amp; Marks</span>
+                    </a>
+                    <div class="flex items-center gap-2 pt-1 flex-wrap">
                         <a href="{% url 'courses:edit' course.slug %}" class="py-1.5 px-3 rounded-md border border-border bg-card text-foreground text-xs font-semibold text-center hover:bg-muted transition flex items-center justify-center space-x-1">
                             <i data-lucide="edit" class="h-3.5 w-3.5"></i>
                             <span>Edit Course</span>
@@ -72,6 +98,16 @@
                             + Assignment
                         </a>
                     </div>
+                    {% endif %}
+
+                    {% if user.is_authenticated and user.is_admin_user or user.is_superuser %}
+                    <form method="post" action="{% url 'dashboard:delete_course' course.id %}" onsubmit="return confirm('Permanently delete this course and all its modules, lessons, and assessments?');" class="pt-1">
+                        {% csrf_token %}
+                        <button type="submit" class="w-full py-2 px-3 rounded-md bg-destructive/10 text-destructive border border-destructive/30 text-xs font-semibold hover:bg-destructive hover:text-destructive-foreground transition flex items-center justify-center space-x-1.5">
+                            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                            <span>Delete Course (Admin)</span>
+                        </button>
+                    </form>
                     {% endif %}
                 </div>
             </div>
@@ -146,17 +182,35 @@
                 <span>Quizzes & Knowledge Checks</span>
             </h3>
             <div class="divide-y divide-border">
-                {% for quiz in quizzes %}
-                <div class="py-3 flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-foreground">{{ quiz.title }}</p>
-                        <p class="text-xs text-muted-foreground">{{ quiz.time_limit }} mins limit &bull; Pass: {{ quiz.pass_marks }}%</p>
+                {% for item in quiz_items %}
+                <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-1">
+                        <p class="text-sm font-medium text-foreground">{{ item.quiz.title }}</p>
+                        <p class="text-xs text-muted-foreground">{{ item.quiz.time_limit }} mins limit &bull; Pass: {{ item.quiz.pass_marks }}%</p>
+                        {% if item.latest_attempt %}
+                        <div class="flex items-center flex-wrap gap-2 pt-0.5">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold {% if item.latest_attempt.passed %}bg-emerald-500/10 text-emerald-600 dark:text-emerald-400{% else %}bg-destructive/10 text-destructive{% endif %}">
+                                Marks: {{ item.latest_attempt.score|floatformat:"-1" }} / {{ item.latest_attempt.total_marks|floatformat:"-1" }}
+                                ({% if item.latest_attempt.passed %}Passed{% else %}Failed{% endif %})
+                            </span>
+                            {% if item.attempts_count > 1 and item.best_attempt %}
+                            <span class="text-[11px] text-muted-foreground">Best: {{ item.best_attempt.score|floatformat:"-1" }} / {{ item.best_attempt.total_marks|floatformat:"-1" }}</span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
                     </div>
-                    {% if is_enrolled or user == course.teacher %}
-                    <a href="{% url 'assessments:take_quiz' quiz.id %}" class="px-3 py-1 rounded bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition">
-                        Start Quiz
-                    </a>
-                    {% endif %}
+                    <div class="flex items-center space-x-2">
+                        {% if item.latest_attempt %}
+                        <a href="{% url 'assessments:quiz_result' item.latest_attempt.id %}" class="px-3 py-1 rounded border border-border text-foreground text-xs font-semibold hover:bg-muted transition">
+                            View Result
+                        </a>
+                        {% endif %}
+                        {% if is_enrolled or user == course.teacher or user.is_superuser %}
+                        <a href="{% url 'assessments:take_quiz' item.quiz.id %}" class="px-3 py-1 rounded bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition">
+                            {% if item.latest_attempt %}Retake{% else %}Start Quiz{% endif %}
+                        </a>
+                        {% endif %}
+                    </div>
                 </div>
                 {% empty %}
                 <p class="py-3 text-xs text-muted-foreground">No quizzes posted yet.</p>
@@ -171,15 +225,41 @@
                 <span>Course Assignments</span>
             </h3>
             <div class="divide-y divide-border">
-                {% for assignment in assignments %}
-                <div class="py-3 flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-foreground">{{ assignment.title }}</p>
-                        <p class="text-xs text-muted-foreground">Due: {{ assignment.due_date|date:"M d, Y H:i" }} &bull; {{ assignment.max_marks }} marks</p>
+                {% for item in assignment_items %}
+                <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-1">
+                        <p class="text-sm font-medium text-foreground">{{ item.assignment.title }}</p>
+                        <p class="text-xs text-muted-foreground">Due: {{ item.assignment.due_date|date:"M d, Y" }} &bull; {{ item.assignment.max_marks }} marks</p>
+                        {% if user.is_student and is_enrolled %}
+                            {% if item.submission %}
+                                {% if item.submission.marks is not None %}
+                                <div class="flex items-center flex-wrap gap-2 pt-0.5">
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                        Marks: {{ item.submission.marks }} / {{ item.assignment.max_marks }} (Graded)
+                                    </span>
+                                </div>
+                                {% else %}
+                                <span class="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                    Submitted (Pending Grading)
+                                </span>
+                                {% endif %}
+                            {% else %}
+                            <span class="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-muted text-muted-foreground">
+                                Not Submitted
+                            </span>
+                            {% endif %}
+                        {% endif %}
                     </div>
-                    <a href="{% url 'assessments:assignment_detail' assignment.id %}" class="px-3 py-1 rounded border border-border text-foreground text-xs font-semibold hover:bg-muted transition">
-                        View
-                    </a>
+                    <div class="flex items-center space-x-2">
+                        {% if user == course.teacher or user.is_superuser %}
+                        <a href="{% url 'assessments:submissions_list' item.assignment.id %}" class="px-3 py-1 rounded bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 transition">
+                            Submissions
+                        </a>
+                        {% endif %}
+                        <a href="{% url 'assessments:assignment_detail' item.assignment.id %}" class="px-3 py-1 rounded border border-border text-foreground text-xs font-semibold hover:bg-muted transition">
+                            View
+                        </a>
+                    </div>
                 </div>
                 {% empty %}
                 <p class="py-3 text-xs text-muted-foreground">No active assignments posted.</p>

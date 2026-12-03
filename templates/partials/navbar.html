@@ -26,6 +26,14 @@
                     <a href="{% url 'dashboard:home' %}" class="px-3 py-2 rounded-md text-sm font-medium text-foreground/80 hover:text-primary hover:bg-muted transition">
                         Dashboard
                     </a>
+                    {% if user.is_teacher or user.is_superuser %}
+                    <a href="{% url 'courses:teacher_courses' %}" class="px-3 py-2 rounded-md text-sm font-medium text-foreground/80 hover:text-primary hover:bg-muted transition">
+                        My Courses
+                    </a>
+                    <a href="{% url 'courses:students_overview' %}" class="px-3 py-2 rounded-md text-sm font-medium text-foreground/80 hover:text-primary hover:bg-muted transition">
+                        Student Marks
+                    </a>
+                    {% endif %}
                     {% endif %}
                 </nav>
             </div>
@@ -111,6 +119,10 @@
             <a href="{% url 'innovation:list' %}" class="block px-3 py-2 rounded-md text-base font-medium text-foreground hover:bg-muted">Innovation Hub</a>
             {% if user.is_authenticated %}
             <a href="{% url 'dashboard:home' %}" class="block px-3 py-2 rounded-md text-base font-medium text-foreground hover:bg-muted">Dashboard</a>
+            {% if user.is_teacher or user.is_superuser %}
+            <a href="{% url 'courses:teacher_courses' %}" class="block px-3 py-2 rounded-md text-base font-medium text-foreground hover:bg-muted">My Courses</a>
+            <a href="{% url 'courses:students_overview' %}" class="block px-3 py-2 rounded-md text-base font-medium text-foreground hover:bg-muted">Student Marks</a>
+            {% endif %}
             <a href="{% url 'accounts:profile' %}" class="block px-3 py-2 rounded-md text-base font-medium text-foreground hover:bg-muted">Profile</a>
             {% else %}
             <div class="pt-2 flex flex-col space-y-2 px-3">

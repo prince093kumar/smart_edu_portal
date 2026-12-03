@@ -13,6 +13,18 @@ class User(AbstractUser):
         default=Role.STUDENT,
     )
     email = models.EmailField(unique=True)
+    is_blocked = models.BooleanField(
+        default=False,
+        verbose_name='Blocked by Admin',
+        help_text='Blocked users cannot enroll, create courses, or submit work, and will see the block reason.'
+    )
+    block_reason = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Block Reason',
+        help_text='Reason displayed to the blocked student or teacher.'
+    )
+    blocked_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"
@@ -33,7 +45,7 @@ class User(AbstractUser):
     def is_verified_teacher(self):
         if self.is_superuser:
             return True
-        if not self.is_teacher:
+        if not self.is_teacher or self.is_blocked:
             return False
         return hasattr(self, 'teacher_profile') and self.teacher_profile.is_verified
 

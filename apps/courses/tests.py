@@ -158,3 +158,109 @@ class SmartEducationCoreTests(TestCase):
 
         detail_resp2 = self.client.get(f'/courses/{created_course.slug}/')
         self.assertEqual(detail_resp2.status_code, 200)
+
+    def test_enrollment_id_and_open_access_courses(self):
+        from apps.accounts.models import TeacherProfile
+
+        TeacherProfile.objects.create(user=self.teacher, is_verified=True)
+        self.client.login(username='t1', password='pass')
+
+        # Course WITH Enrollment ID
+        self.client.post('/courses/create/', {
+            'title': 'Protected ML Course',
+            'description': 'Restricted via Enrollment ID',
+            'enrollment_id': 'ML-SECRET-99',
+            'is_published': True,
+        })
+        protected_course = Course.objects.get(title='Protected ML Course')
+        protected_course.is_approved = True
+        protected_course.save()
+        self.assertTrue(protected_course.requires_enrollment_id)
+
+        # Course WITHOUT Enrollment ID (open access)
+        self.client.post('/courses/create/', {
+            'title': 'Open Web Course',
+            'description': 'Open for anyone',
+            'enrollment_id': '',
+            'is_published': True,
+        })
+        open_course = Course.objects.get(title='Open Web Course')
+        open_course.is_approved = True
+        open_course.save()
+        self.assertFalse(open_course.requires_enrollment_id)
+
+        # Student views protected course: secret enrollment_id must not leak
+        self.client.login(username='s1', password='pass')
+        detail_html = self.client.get(f'/courses/{protected_course.slug}/').content.decode()
+        self.assertNotIn('ML-SECRET-99', detail_html)
+        self.assertIn('name="enrollment_id"', detail_html)
+
+        # Wrong enrollment ID -> not enrolled
+        self.client.post(f'/courses/{protected_course.slug}/enroll/', {'enrollment_id': 'WRONG'})
+        self.assertFalse(Enrollment.objects.filter(student=self.student, course=protected_course).exists())
+
+        # Correct enrollment ID -> enrolled
+        self.client.post(f'/courses/{protected_course.slug}/enroll/', {'enrollment_id': 'ML-SECRET-99'})
+        self.assertTrue(Enrollment.objects.filter(student=self.student, course=protected_course).exists())
+
+        # Open course -> enroll without ID
+        self.client.post(f'/courses/{open_course.slug}/enroll/', {})
+        self.assertTrue(Enrollment.objects.filter(student=self.student, course=open_course).exists())
+
+    def test_teacher_students_roster_and_student_course_marks(self):
+        from apps.accounts.models import TeacherProfile
+        from apps.assessments.models import Assignment, Submission
+        from django.utils import timezone
+        from datetime import timedelta
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        TeacherProfile.objects.create(user=self.teacher, is_verified=True)
+        Enrollment.objects.create(student=self.student, course=self.course)
+        LessonProgress.objects.create(student=self.student, lesson=self.lesson1, completed=True)
+
+        quiz = Quiz.objects.create(course=self.course, title='Unit Quiz 1', pass_marks=50)
+        Attempt.objects.create(student=self.student, quiz=quiz, score=8, total_marks=10, passed=True)
+
+        assignment = Assignment.objects.create(
+            course=self.course,
+            title='Lab Assignment 1',
+            description='Build a module',
+            due_date=timezone.now() + timedelta(days=3),
+            max_marks=50,
+        )
+        Submission.objects.create(
+            assignment=assignment,
+            student=self.student,
+            file=SimpleUploadedFile('lab1.pdf', b'%PDF-1.4', content_type='application/pdf'),
+            marks=44,
+        )
+
+        # Student sees their own marks inside course_detail
+        self.client.login(username='s1', password='pass')
+        student_course_html = self.client.get(f'/courses/{self.course.slug}/').content.decode()
+        self.assertIn('Marks: 8 / 10', student_course_html)
+        self.assertIn('Marks: 44 / 50 (Graded)', student_course_html)
+
+        # Teacher sees My Courses tab & fetches enrolled student details/marks
+        self.client.login(username='t1', password='pass')
+        my_courses_res = self.client.get('/courses/my-courses/')
+        self.assertEqual(my_courses_res.status_code, 200)
+        self.assertIn('Python Testing', my_courses_res.content.decode())
+
+        students_res = self.client.get(f'/courses/{self.course.slug}/students/?q={self.student.id}')
+        self.assertEqual(students_res.status_code, 200)
+        students_html = students_res.content.decode()
+        self.assertIn(f'#{self.student.id}', students_html)
+        self.assertIn('@s1', students_html)
+        self.assertIn('50%', students_html)
+        self.assertIn('In Progress', students_html)
+        self.assertIn('Marks: 8 / 10', students_html)
+        self.assertIn('Marks: 44 / 50', students_html)
+
+        # Another teacher cannot fetch this course's student details
+        other_teacher = User.objects.create_user(
+            username='t2', email='t2@test.com', password='pass', role=User.Role.TEACHER
+        )
+        self.client.login(username='t2', password='pass')
+        forbidden_res = self.client.get(f'/courses/{self.course.slug}/students/')
+        self.assertEqual(forbidden_res.status_code, 404)

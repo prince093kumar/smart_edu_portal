@@ -68,3 +68,19 @@ class AssessmentTests(TestCase):
         submission.refresh_from_db()
         self.assertEqual(submission.marks, 48)
         self.assertEqual(submission.graded_by, self.teacher)
+
+    def test_assignment_date_calendar_input(self):
+        self.client.login(username='teacher_eval', password='pass')
+        get_res = self.client.get(reverse('assessments:create_assignment', args=[self.course.slug]))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertIn('type="date"', get_res.content.decode())
+
+        post_res = self.client.post(reverse('assessments:create_assignment', args=[self.course.slug]), {
+            'title': 'Calendar Date Assignment',
+            'description': 'Submit using date picker.',
+            'due_date': '2026-12-25',
+            'max_marks': 100,
+        })
+        self.assertEqual(post_res.status_code, 302)
+        assignment = Assignment.objects.get(title='Calendar Date Assignment')
+        self.assertEqual(timezone.localtime(assignment.due_date).strftime('%Y-%m-%d'), '2026-12-25')

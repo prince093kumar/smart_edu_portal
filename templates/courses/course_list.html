@@ -56,14 +56,21 @@
             {% endif %}
             <div class="p-5 flex-grow flex flex-col justify-between space-y-4">
                 <div class="space-y-2">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] font-semibold uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded">
                             {{ course.category.name|default:"General" }}
                         </span>
-                        <span class="text-xs text-muted-foreground flex items-center space-x-1">
-                            <i data-lucide="file-text" class="h-3.5 w-3.5"></i>
-                            <span>{{ course.total_lessons }} lessons</span>
-                        </span>
+                        <div class="flex items-center space-x-2">
+                            {% if course.requires_enrollment_id %}
+                            <span class="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">ID Required</span>
+                            {% else %}
+                            <span class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Open</span>
+                            {% endif %}
+                            <span class="text-xs text-muted-foreground flex items-center space-x-1">
+                                <i data-lucide="file-text" class="h-3.5 w-3.5"></i>
+                                <span>{{ course.total_lessons }} lessons</span>
+                            </span>
+                        </div>
                     </div>
                     <h3 class="text-base font-bold text-foreground line-clamp-1">{{ course.title }}</h3>
                     <p class="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{{ course.description }}</p>

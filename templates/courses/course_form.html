@@ -24,6 +24,15 @@
             </div>
 
             <div>
+                <label for="{{ form.enrollment_id.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Enrollment ID (Optional)</label>
+                {{ form.enrollment_id }}
+                {% if form.enrollment_id.errors %}<p class="text-xs text-destructive mt-1">{{ form.enrollment_id.errors.0 }}</p>{% endif %}
+                <p class="text-xs text-muted-foreground mt-1">
+                    Set an Enrollment ID (e.g., <code class="px-1 py-0.5 rounded bg-muted">CS101-2026</code>) so only students with this ID can enroll. Leave blank to allow anyone to access and enroll freely.
+                </p>
+            </div>
+
+            <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Description & Overview</label>
                 {{ form.description }}
                 {% if form.description.errors %}<p class="text-xs text-destructive mt-1">{{ form.description.errors.0 }}</p>{% endif %}

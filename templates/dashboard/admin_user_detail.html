@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+
+{% block title %}User Details: {{ target_user.username }} - Admin Panel{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex items-center justify-between">
+        <a href="{% url 'dashboard:admin' %}" class="inline-flex items-center space-x-1.5 text-sm font-medium text-primary hover:underline">
+            <i data-lucide="arrow-left" class="h-4 w-4"></i>
+            <span>Back to Admin Panel</span>
+        </a>
+    </div>
+
+    <!-- User Summary Card -->
+    <div class="rounded-xl border border-border bg-card p-6 sm:p-8 shadow-sm space-y-6">
+        <div class="flex flex-col md:flex-row md:items-start justify-between gap-6">
+            <div class="flex items-start space-x-4">
+                <div class="h-14 w-14 rounded-full bg-primary/10 text-primary font-bold text-xl flex items-center justify-center flex-shrink-0">
+                    {{ target_user.username|make_list|first|upper }}
+                </div>
+                <div class="space-y-1">
+                    <div class="flex items-center flex-wrap gap-2">
+                        <span class="px-2 py-0.5 rounded font-mono text-xs font-bold bg-primary/10 text-primary">#{{ target_user.id }}</span>
+                        <h1 class="text-xl font-bold text-foreground">{{ target_user.get_full_name|default:target_user.username }}</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-foreground uppercase">{{ target_user.get_role_display }}</span>
+                        {% if target_user.is_blocked %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-destructive/15 text-destructive">Blocked</span>
+                        {% else %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Active</span>
+                        {% endif %}
+                    </div>
+                    <p class="text-sm text-muted-foreground">@{{ target_user.username }} &bull; {{ target_user.email }}</p>
+                    <p class="text-xs text-muted-foreground">
+                        Joined: {{ target_user.date_joined|date:"M d, Y H:i" }}
+                        {% if target_user.last_login %} &bull; Last Login: {{ target_user.last_login|date:"M d, Y H:i" }}{% endif %}
+                    </p>
+                </div>
+            </div>
+
+            {% if not target_user.is_superuser and target_user.role != 'admin' %}
+            <div class="min-w-[260px] space-y-2">
+                {% if target_user.is_blocked %}
+                <div class="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive space-y-1">
+                    <p class="font-bold">Account is Blocked</p>
+                    <p><strong>Reason:</strong> {{ target_user.block_reason }}</p>
+                </div>
+                <form method="post" action="{% url 'dashboard:unblock_user' target_user.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="w-full py-2 px-4 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition">
+                        Unblock Account
+                    </button>
+                </form>
+                {% else %}
+                <form method="post" action="{% url 'dashboard:block_user' target_user.id %}" class="space-y-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="text" name="block_reason" required placeholder="Enter reason for blocking..." class="w-full px-3 py-2 text-xs rounded-md border border-border bg-background text-foreground focus:ring-2 focus:ring-destructive focus:outline-none">
+                    <button type="submit" class="w-full py-2 px-4 rounded-md bg-destructive text-destructive-foreground text-xs font-semibold hover:bg-destructive/90 transition">
+                        Block Account
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        {% if teacher_profile %}
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-border text-sm">
+            <div>
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Department</span>
+                <span class="font-medium text-foreground">{{ teacher_profile.department|default:"Not specified" }}</span>
+            </div>
+            <div>
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Qualification</span>
+                <span class="font-medium text-foreground">{{ teacher_profile.qualification|default:"Not specified" }}</span>
+            </div>
+            <div>
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Verification Status</span>
+                {% if teacher_profile.is_verified %}
+                <span class="text-emerald-600 dark:text-emerald-400 font-semibold">Verified Instructor</span>
+                {% else %}
+                <span class="text-amber-600 dark:text-amber-400 font-semibold">Pending Verification</span>
+                {% endif %}
+            </div>
+            {% if teacher_profile.bio %}
+            <div class="sm:col-span-3">
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Bio</span>
+                <p class="text-muted-foreground text-xs mt-1">{{ teacher_profile.bio }}</p>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if student_profile %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-border text-sm">
+            <div>
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Institution</span>
+                <span class="font-medium text-foreground">{{ student_profile.institution|default:"Not specified" }}</span>
+            </div>
+            <div>
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Grade / Class</span>
+                <span class="font-medium text-foreground">{{ student_profile.class_name|default:"Not specified" }}</span>
+            </div>
+            {% if student_profile.bio %}
+            <div class="sm:col-span-2">
+                <span class="text-xs uppercase font-semibold text-muted-foreground block">Bio</span>
+                <p class="text-muted-foreground text-xs mt-1">{{ student_profile.bio }}</p>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    {% if target_user.is_teacher %}
+    <!-- Authored Courses -->
+    <div class="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+        <div class="p-4 bg-muted/40 border-b border-border">
+            <h2 class="text-base font-bold text-foreground">Courses Created by {{ target_user.get_full_name|default:target_user.username }}</h2>
+        </div>
+        <div class="divide-y divide-border">
+            {% for course in authored_courses %}
+            <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <a href="{% url 'courses:detail' course.slug %}" class="font-bold text-sm text-foreground hover:text-primary">{{ course.title }}</a>
+                    <p class="text-xs text-muted-foreground">
+                        {{ course.enrolled_count }} enrolled &bull; {{ course.total_lessons }} lessons &bull;
+                        {% if course.is_approved %}Approved{% else %}Pending Approval{% endif %}
+                    </p>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <a href="{% url 'courses:detail' course.slug %}" class="px-3 py-1 rounded border border-border text-xs font-semibold hover:bg-muted">View</a>
+                    <form method="post" action="{% url 'dashboard:delete_course' course.id %}" onsubmit="return confirm('Delete this course permanently?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="px-3 py-1 rounded bg-destructive text-destructive-foreground text-xs font-semibold hover:bg-destructive/90">Delete Course</button>
+                    </form>
+                </div>
+            </div>
+            {% empty %}
+            <p class="p-6 text-xs text-muted-foreground text-center">No courses created yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if target_user.is_student %}
+    <!-- Student Enrollments & Marks -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="rounded-xl border border-border bg-card p-5 space-y-3 shadow-sm">
+            <h3 class="text-base font-bold text-foreground">Enrolled Courses</h3>
+            <div class="divide-y divide-border">
+                {% for item in enrolled_courses %}
+                <div class="py-2.5 flex items-center justify-between text-xs">
+                    <div>
+                        <p class="font-semibold text-foreground">{{ item.course.title }}</p>
+                        <p class="text-muted-foreground">Enrolled {{ item.enrolled_on|date:"M d, Y" }}</p>
+                    </div>
+                    <span class="font-bold text-primary">{{ item.progress }}%</span>
+                </div>
+                {% empty %}
+                <p class="py-3 text-xs text-muted-foreground">Not enrolled in any courses.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-border bg-card p-5 space-y-3 shadow-sm">
+            <h3 class="text-base font-bold text-foreground">Quiz &amp; Assignment Marks</h3>
+            <div class="divide-y divide-border">
+                {% for att in quiz_attempts %}
+                <div class="py-2.5 flex items-center justify-between text-xs">
+                    <div>
+                        <p class="font-semibold text-foreground">Quiz: {{ att.quiz.title }}</p>
+                        <p class="text-muted-foreground">{{ att.quiz.course.title }}</p>
+                    </div>
+                    <span class="font-bold {% if att.passed %}text-emerald-500{% else %}text-destructive{% endif %}">{{ att.score|floatformat:"-1" }} / {{ att.total_marks|floatformat:"-1" }}</span>
+                </div>
+                {% endfor %}
+                {% for sub in submissions %}
+                <div class="py-2.5 flex items-center justify-between text-xs">
+                    <div>
+                        <p class="font-semibold text-foreground">Assignment: {{ sub.assignment.title }}</p>
+                        <p class="text-muted-foreground">{{ sub.assignment.course.title }}</p>
+                    </div>
+                    {% if sub.marks is not None %}
+                    <span class="font-bold text-emerald-500">{{ sub.marks }} / {{ sub.assignment.max_marks }}</span>
+                    {% else %}
+                    <span class="text-amber-500 font-semibold">Pending Grading</span>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% if not quiz_attempts and not submissions %}
+                <p class="py-3 text-xs text-muted-foreground">No quiz attempts or assignment submissions yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

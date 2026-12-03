@@ -33,9 +33,9 @@ def unapprove_courses(modeladmin, request, queryset):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ('title', 'teacher', 'category', 'banner_preview', 'is_approved', 'is_published', 'created_on')
+    list_display = ('title', 'teacher', 'category', 'enrollment_id', 'banner_preview', 'is_approved', 'is_published', 'created_on')
     list_filter = ('is_approved', 'is_published', 'category')
-    search_fields = ('title', 'description')
+    search_fields = ('title', 'description', 'enrollment_id')
     prepopulated_fields = {'slug': ('title',)}
     actions = [approve_courses, unapprove_courses]
     inlines = [ModuleInline]

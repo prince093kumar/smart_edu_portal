@@ -1,0 +1,217 @@
+{% extends 'base.html' %}
+
+{% block title %}Enrolled Students & Marks - Smart Education{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-foreground">Enrolled Students &amp; Performance</h1>
+            <p class="text-sm text-muted-foreground">Fetch enrolled student details, course completion status, quiz marks, and assignment grades</p>
+        </div>
+        {% if course %}
+        <a href="{% url 'courses:detail' course.slug %}" class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-md border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition">
+            <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i>
+            <span>Back to Course</span>
+        </a>
+        {% endif %}
+    </div>
+
+    {% include 'partials/teacher_tabs.html' with active_tab='students' %}
+
+    {% if teacher_courses_list %}
+    <!-- Course Selector & Student Filter -->
+    <div class="p-4 rounded-xl border border-border bg-card shadow-sm">
+        <form method="get" action="{% if course %}{% url 'courses:students' course.slug %}{% else %}{% url 'courses:students_overview' %}{% endif %}" class="flex flex-col md:flex-row gap-3 items-stretch md:items-end">
+            <div class="flex-1">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Select Course</label>
+                <select onchange="if(this.value) window.location.href='/courses/' + this.value + '/students/{% if query %}?q={{ query|urlencode }}{% endif %}';" class="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:ring-2 focus:ring-primary focus:outline-none">
+                    {% for c in teacher_courses_list %}
+                    <option value="{{ c.slug }}" {% if course and c.id == course.id %}selected{% endif %}>
+                        {{ c.title }} {% if c.requires_enrollment_id %}(ID: {{ c.enrollment_id }}){% else %}(Open Access){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="flex-1">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Search Student (ID, Name, Username, Email)</label>
+                <div class="relative">
+                    <i data-lucide="search" class="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"></i>
+                    <input type="text" name="q" value="{{ query }}" placeholder="e.g. 3 or alex_coder or Alex..." class="w-full pl-9 pr-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:ring-2 focus:ring-primary focus:outline-none">
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button type="submit" class="px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition">
+                    Fetch Details
+                </button>
+                {% if query and course %}
+                <a href="{% url 'courses:students' course.slug %}" class="px-3 py-2 rounded-md border border-border text-sm font-semibold hover:bg-muted transition">
+                    Reset
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if course %}
+    <!-- Selected Course Summary -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="p-4 rounded-xl border border-border bg-card space-y-1">
+            <p class="text-xs uppercase font-semibold text-muted-foreground">Course Access</p>
+            {% if course.requires_enrollment_id %}
+            <p class="text-base font-mono font-bold text-primary">ID: {{ course.enrollment_id }}</p>
+            {% else %}
+            <p class="text-base font-bold text-emerald-500">Open Access</p>
+            {% endif %}
+        </div>
+        <div class="p-4 rounded-xl border border-border bg-card space-y-1">
+            <p class="text-xs uppercase font-semibold text-muted-foreground">Enrolled Students</p>
+            <p class="text-2xl font-extrabold text-foreground">{{ student_records|length }}</p>
+        </div>
+        <div class="p-4 rounded-xl border border-border bg-card space-y-1">
+            <p class="text-xs uppercase font-semibold text-muted-foreground">Course Quizzes</p>
+            <p class="text-2xl font-extrabold text-purple-500">{{ quizzes|length }}</p>
+        </div>
+        <div class="p-4 rounded-xl border border-border bg-card space-y-1">
+            <p class="text-xs uppercase font-semibold text-muted-foreground">Course Assignments</p>
+            <p class="text-2xl font-extrabold text-amber-500">{{ assignments|length }}</p>
+        </div>
+    </div>
+
+    <!-- Enrolled Students Table -->
+    <div class="rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
+        <table class="w-full text-left text-sm align-top">
+            <thead class="bg-muted/50 border-b border-border text-xs uppercase text-muted-foreground">
+                <tr>
+                    <th class="p-4">Student ID</th>
+                    <th class="p-4">Student Name</th>
+                    <th class="p-4">Course Completion Status</th>
+                    <th class="p-4">Quiz Marks</th>
+                    <th class="p-4">Assignment Status &amp; Marks</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border">
+                {% for rec in student_records %}
+                <tr class="hover:bg-muted/20 transition">
+                    <td class="p-4 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded font-mono text-xs font-bold bg-primary/10 text-primary">
+                            #{{ rec.student.id }}
+                        </span>
+                        <p class="text-xs text-muted-foreground mt-1">@{{ rec.student.username }}</p>
+                    </td>
+                    <td class="p-4">
+                        <p class="font-bold text-foreground">{{ rec.student.get_full_name|default:rec.student.username }}</p>
+                        <p class="text-xs text-muted-foreground">{{ rec.student.email }}</p>
+                        {% if rec.profile and rec.profile.institution %}
+                        <p class="text-[11px] text-muted-foreground mt-0.5">{{ rec.profile.institution }}{% if rec.profile.class_name %} &bull; {{ rec.profile.class_name }}{% endif %}</p>
+                        {% endif %}
+                        <p class="text-[11px] text-muted-foreground mt-0.5">Enrolled: {{ rec.enrolled_on|date:"M d, Y" }}</p>
+                    </td>
+                    <td class="p-4 min-w-[180px]">
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                {% if rec.course_status == 'Completed' %}
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Completed</span>
+                                {% elif rec.course_status == 'In Progress' %}
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400">In Progress</span>
+                                {% else %}
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-muted text-muted-foreground">Not Started</span>
+                                {% endif %}
+                                <span class="text-xs font-bold text-primary">{{ rec.progress }}%</span>
+                            </div>
+                            <div class="w-full bg-border rounded-full h-1.5">
+                                <div class="bg-primary h-1.5 rounded-full" style="width: {{ rec.progress }}%"></div>
+                            </div>
+                            <p class="text-[11px] text-muted-foreground">{{ rec.completed_lessons }} / {{ rec.total_lessons }} lessons</p>
+                        </div>
+                    </td>
+                    <td class="p-4 min-w-[220px]">
+                        {% if rec.quiz_records %}
+                        <div class="space-y-2">
+                            {% for qr in rec.quiz_records %}
+                            <div class="p-2 rounded-md border border-border bg-muted/30 text-xs">
+                                <p class="font-semibold text-foreground line-clamp-1">{{ qr.quiz.title }}</p>
+                                {% if qr.attended %}
+                                <div class="flex items-center justify-between mt-1">
+                                    <span class="font-bold text-foreground">
+                                        Marks: {{ qr.latest_attempt.score|floatformat:"-1" }} / {{ qr.latest_attempt.total_marks|floatformat:"-1" }}
+                                    </span>
+                                    {% if qr.latest_attempt.passed %}
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Passed</span>
+                                    {% else %}
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-destructive/10 text-destructive">Failed</span>
+                                    {% endif %}
+                                </div>
+                                {% else %}
+                                <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-muted text-muted-foreground">
+                                    Not Attended
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-xs text-muted-foreground italic">No quizzes in course</span>
+                        {% endif %}
+                    </td>
+                    <td class="p-4 min-w-[240px]">
+                        {% if rec.assignment_records %}
+                        <div class="space-y-2">
+                            {% for ar in rec.assignment_records %}
+                            <div class="p-2 rounded-md border border-border bg-muted/30 text-xs">
+                                <p class="font-semibold text-foreground line-clamp-1">{{ ar.assignment.title }}</p>
+                                {% if ar.status == 'Graded' %}
+                                <div class="flex items-center justify-between mt-1">
+                                    <span class="font-bold text-emerald-600 dark:text-emerald-400">
+                                        Marks: {{ ar.submission.marks }} / {{ ar.assignment.max_marks }}
+                                    </span>
+                                    <a href="{% url 'assessments:grade_submission' ar.submission.id %}" class="text-[11px] font-semibold text-primary hover:underline">
+                                        Update Grade
+                                    </a>
+                                </div>
+                                {% elif ar.status == 'Submitted' %}
+                                <div class="flex items-center justify-between mt-1">
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                        Submitted (Pending Grade)
+                                    </span>
+                                    <a href="{% url 'assessments:grade_submission' ar.submission.id %}" class="px-2 py-0.5 rounded bg-primary text-primary-foreground text-[10px] font-semibold hover:bg-primary/90">
+                                        Grade
+                                    </a>
+                                </div>
+                                {% else %}
+                                <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-muted text-muted-foreground">
+                                    Not Submitted
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-xs text-muted-foreground italic">No assignments in course</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="p-8 text-center text-muted-foreground">
+                        {% if query %}
+                        No enrolled students matched "{{ query }}".
+                        {% else %}
+                        No students have enrolled in this course yet.
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div class="p-8 text-center rounded-xl border border-border bg-card">
+        <p class="text-sm font-semibold text-foreground">You have not created any courses yet.</p>
+        <p class="text-xs text-muted-foreground mt-1">Create a course first to track enrolled students, quiz scores, and assignment marks.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

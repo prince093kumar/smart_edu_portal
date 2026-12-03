@@ -2,10 +2,11 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
-from django.db.models import Q
+from django.db.models import Q, Count
 from django.core.paginator import Paginator
-from apps.accounts.mixins import TeacherRequiredMixin, VerifiedTeacherRequiredMixin
+from apps.accounts.mixins import TeacherRequiredMixin, VerifiedTeacherRequiredMixin, block_check_response
 from django.views.generic import CreateView, UpdateView
+from apps.assessments.models import Attempt, Submission
 from .models import Course, Category, Module, Lesson, Enrollment, LessonProgress
 from .forms import CourseForm, ModuleForm, LessonForm
 
@@ -60,9 +61,38 @@ def course_detail(request, slug):
     modules = course.modules.prefetch_related('lessons').all()
 
     # Assessments & course-linked ideas
-    quizzes = course.quizzes.all() if hasattr(course, 'quizzes') else []
-    assignments = course.assignments.all() if hasattr(course, 'assignments') else []
+    quizzes = list(course.quizzes.all()) if hasattr(course, 'quizzes') else []
+    assignments = list(course.assignments.all()) if hasattr(course, 'assignments') else []
     linked_ideas = course.linked_ideas.select_related('author').all()[:6]
+
+    # Attach student's own marks & status for each quiz and assignment
+    attempts_by_quiz = {}
+    submissions_by_assignment = {}
+    if request.user.is_authenticated and request.user.is_student:
+        for att in Attempt.objects.filter(student=request.user, quiz__in=quizzes).order_by('-taken_on'):
+            attempts_by_quiz.setdefault(att.quiz_id, []).append(att)
+        for sub in Submission.objects.filter(student=request.user, assignment__in=assignments):
+            submissions_by_assignment[sub.assignment_id] = sub
+
+    quiz_items = []
+    for quiz in quizzes:
+        user_attempts = attempts_by_quiz.get(quiz.id, [])
+        latest_attempt = user_attempts[0] if user_attempts else None
+        best_attempt = max(user_attempts, key=lambda a: a.score) if user_attempts else None
+        quiz_items.append({
+            'quiz': quiz,
+            'attempts_count': len(user_attempts),
+            'latest_attempt': latest_attempt,
+            'best_attempt': best_attempt,
+        })
+
+    assignment_items = []
+    for assignment in assignments:
+        sub = submissions_by_assignment.get(assignment.id)
+        assignment_items.append({
+            'assignment': assignment,
+            'submission': sub,
+        })
 
     context = {
         'course': course,
@@ -71,6 +101,8 @@ def course_detail(request, slug):
         'progress': progress,
         'quizzes': quizzes,
         'assignments': assignments,
+        'quiz_items': quiz_items,
+        'assignment_items': assignment_items,
         'linked_ideas': linked_ideas,
     }
     return render(request, 'courses/course_detail.html', context)
@@ -78,20 +110,41 @@ def course_detail(request, slug):
 
 @login_required
 def enroll(request, slug):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=slug, is_approved=True, is_published=True)
-    if request.user.is_student:
-        enrollment, created = Enrollment.objects.get_or_create(student=request.user, course=course)
-        if created:
-            messages.success(request, f'Successfully enrolled in "{course.title}"!')
-        else:
-            messages.info(request, f'You are already enrolled in "{course.title}".')
-    else:
+    if not request.user.is_student:
         messages.error(request, 'Only student accounts can enroll in courses.')
+        return redirect('courses:detail', slug=slug)
+
+    if Enrollment.objects.filter(student=request.user, course=course).exists():
+        messages.info(request, f'You are already enrolled in "{course.title}".')
+        return redirect('courses:detail', slug=slug)
+
+    if request.method != 'POST':
+        return redirect('courses:detail', slug=slug)
+
+    # Validate Enrollment ID if required by teacher
+    if course.requires_enrollment_id:
+        entered_id = request.POST.get('enrollment_id', '').strip()
+        if not entered_id or entered_id != course.enrollment_id.strip():
+            messages.error(
+                request,
+                'Invalid Enrollment ID. Please enter the exact Enrollment ID provided by your instructor.'
+            )
+            return redirect('courses:detail', slug=slug)
+
+    Enrollment.objects.create(student=request.user, course=course)
+    messages.success(request, f'Successfully enrolled in "{course.title}"!')
     return redirect('courses:detail', slug=slug)
 
 
 @login_required
 def lesson_detail(request, slug, lesson_id):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=slug)
     lesson = get_object_or_404(Lesson, id=lesson_id, module__course=course)
 
@@ -163,6 +216,12 @@ class CourseUpdateView(TeacherRequiredMixin, UpdateView):
     form_class = CourseForm
     template_name = 'courses/course_form.html'
 
+    def dispatch(self, request, *args, **kwargs):
+        blocked = block_check_response(request, 'dashboard:teacher')
+        if blocked:
+            return blocked
+        return super().dispatch(request, *args, **kwargs)
+
     def get_queryset(self):
         if self.request.user.is_superuser:
             return Course.objects.all()
@@ -178,6 +237,9 @@ class CourseUpdateView(TeacherRequiredMixin, UpdateView):
 
 @login_required
 def add_module(request, slug):
+    blocked = block_check_response(request, 'dashboard:teacher')
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=slug, teacher=request.user)
     if not request.user.is_verified_teacher:
         messages.warning(request, 'Your instructor account is pending administrator verification. You cannot modify curriculum.')
@@ -197,6 +259,9 @@ def add_module(request, slug):
 
 @login_required
 def add_lesson(request, slug, module_id):
+    blocked = block_check_response(request, 'dashboard:teacher')
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=slug, teacher=request.user)
     module = get_object_or_404(Module, id=module_id, course=course)
     if not request.user.is_verified_teacher:
@@ -220,9 +285,137 @@ def teacher_courses(request):
     if not (request.user.is_teacher or request.user.is_superuser):
         messages.error(request, 'Only teachers can access instructor view.')
         return redirect('dashboard:home')
-    courses = Course.objects.filter(teacher=request.user)
+    courses = Course.objects.filter(teacher=request.user).annotate(
+        enrolled_count=Count('enrollments', distinct=True)
+    )
     is_verified = request.user.is_verified_teacher
     return render(request, 'courses/teacher_courses.html', {
         'courses': courses,
         'is_verified': is_verified,
+    })
+
+
+@login_required
+def course_students(request, slug=None):
+    if not (request.user.is_teacher or request.user.is_superuser):
+        messages.error(request, 'Only teachers can view enrolled student details.')
+        return redirect('dashboard:home')
+
+    teacher_courses_list = (
+        Course.objects.all() if request.user.is_superuser
+        else Course.objects.filter(teacher=request.user)
+    )
+
+    if slug:
+        if request.user.is_superuser:
+            course = get_object_or_404(Course, slug=slug)
+        else:
+            course = get_object_or_404(Course, slug=slug, teacher=request.user)
+    else:
+        selected_slug = request.GET.get('course', '').strip()
+        if selected_slug:
+            course = get_object_or_404(teacher_courses_list, slug=selected_slug)
+        else:
+            course = teacher_courses_list.first()
+
+    student_records = []
+    quizzes = []
+    assignments = []
+    query = request.GET.get('q', '').strip()
+
+    if course:
+        enrollments = Enrollment.objects.filter(course=course).select_related(
+            'student', 'student__student_profile'
+        ).order_by('student__id')
+
+        if query:
+            q_filter = (
+                Q(student__username__icontains=query)
+                | Q(student__first_name__icontains=query)
+                | Q(student__last_name__icontains=query)
+                | Q(student__email__icontains=query)
+            )
+            if query.isdigit():
+                q_filter |= Q(student__id=int(query))
+            enrollments = enrollments.filter(q_filter)
+
+        quizzes = list(course.quizzes.all())
+        assignments = list(course.assignments.all())
+        total_lessons = course.total_lessons
+
+        # Pre-fetch lesson completions, quiz attempts, and assignment submissions
+        completed_counts = dict(
+            LessonProgress.objects.filter(
+                lesson__module__course=course,
+                completed=True
+            ).values('student_id').annotate(cnt=Count('id')).values_list('student_id', 'cnt')
+        )
+
+        attempts_map = {}
+        for att in Attempt.objects.filter(quiz__in=quizzes).order_by('-taken_on'):
+            attempts_map.setdefault((att.student_id, att.quiz_id), []).append(att)
+
+        submissions_map = {}
+        for sub in Submission.objects.filter(assignment__in=assignments):
+            submissions_map[(sub.student_id, sub.assignment_id)] = sub
+
+        for enr in enrollments:
+            student = enr.student
+            completed_lessons = completed_counts.get(student.id, 0)
+            progress = min(100, int((completed_lessons / total_lessons) * 100)) if total_lessons > 0 else 0
+            if progress >= 100:
+                course_status = 'Completed'
+            elif progress > 0:
+                course_status = 'In Progress'
+            else:
+                course_status = 'Not Started'
+
+            quiz_records = []
+            for quiz in quizzes:
+                atts = attempts_map.get((student.id, quiz.id), [])
+                latest_att = atts[0] if atts else None
+                best_att = max(atts, key=lambda a: a.score) if atts else None
+                quiz_records.append({
+                    'quiz': quiz,
+                    'attended': bool(atts),
+                    'attempts_count': len(atts),
+                    'latest_attempt': latest_att,
+                    'best_attempt': best_att,
+                })
+
+            assignment_records = []
+            for assignment in assignments:
+                sub = submissions_map.get((student.id, assignment.id))
+                if sub and sub.marks is not None:
+                    a_status = 'Graded'
+                elif sub:
+                    a_status = 'Submitted'
+                else:
+                    a_status = 'Not Submitted'
+                assignment_records.append({
+                    'assignment': assignment,
+                    'submission': sub,
+                    'status': a_status,
+                })
+
+            student_records.append({
+                'student': student,
+                'profile': getattr(student, 'student_profile', None),
+                'enrolled_on': enr.enrolled_on,
+                'completed_lessons': completed_lessons,
+                'total_lessons': total_lessons,
+                'progress': progress,
+                'course_status': course_status,
+                'quiz_records': quiz_records,
+                'assignment_records': assignment_records,
+            })
+
+    return render(request, 'courses/course_students.html', {
+        'course': course,
+        'teacher_courses_list': teacher_courses_list,
+        'student_records': student_records,
+        'quizzes': quizzes,
+        'assignments': assignments,
+        'query': query,
+        'is_verified': request.user.is_verified_teacher,
     })

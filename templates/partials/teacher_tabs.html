@@ -1,0 +1,14 @@
+<div class="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+    <a href="{% url 'dashboard:teacher' %}" class="inline-flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition {% if active_tab == 'overview' %}bg-primary text-primary-foreground shadow-sm{% else %}text-muted-foreground hover:text-foreground hover:bg-muted{% endif %}">
+        <i data-lucide="layout-dashboard" class="h-4 w-4"></i>
+        <span>Overview</span>
+    </a>
+    <a href="{% url 'courses:teacher_courses' %}" class="inline-flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition {% if active_tab == 'courses' %}bg-primary text-primary-foreground shadow-sm{% else %}text-muted-foreground hover:text-foreground hover:bg-muted{% endif %}">
+        <i data-lucide="book-open" class="h-4 w-4"></i>
+        <span>My Courses</span>
+    </a>
+    <a href="{% url 'courses:students_overview' %}" class="inline-flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold transition {% if active_tab == 'students' %}bg-primary text-primary-foreground shadow-sm{% else %}text-muted-foreground hover:text-foreground hover:bg-muted{% endif %}">
+        <i data-lucide="users" class="h-4 w-4"></i>
+        <span>Enrolled Students & Marks</span>
+    </a>
+</div>

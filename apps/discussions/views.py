@@ -2,6 +2,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from apps.courses.models import Course, Enrollment
+from apps.accounts.mixins import block_check_response
 from .models import Thread, Post
 from .forms import ThreadForm, PostForm
 
@@ -16,6 +17,9 @@ def thread_list(request, course_slug):
 
 @login_required
 def create_thread(request, course_slug):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=course_slug)
     # Check enrollment if student
     if request.user.is_student and not Enrollment.objects.filter(student=request.user, course=course).exists():
@@ -46,6 +50,9 @@ def thread_detail(request, course_slug, thread_id):
         if not request.user.is_authenticated:
             messages.error(request, 'Please log in to reply.')
             return redirect('accounts:login')
+        blocked = block_check_response(request)
+        if blocked:
+            return blocked
 
         if thread.is_closed:
             messages.error(request, 'This discussion is marked as closed.')

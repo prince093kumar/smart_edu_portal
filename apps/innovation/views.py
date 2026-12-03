@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import Count, Q
 from django.core.paginator import Paginator
+from apps.accounts.mixins import block_check_response
 from .models import Idea, IdeaComment, IdeaVote
 from .forms import IdeaForm, IdeaCommentForm, MentorStatusForm
 
@@ -62,6 +63,9 @@ def idea_detail(request, idea_id):
         if not request.user.is_authenticated:
             messages.error(request, 'Please log in first.')
             return redirect('accounts:login')
+        blocked = block_check_response(request)
+        if blocked:
+            return blocked
 
         if 'submit_comment' in request.POST:
             comment_form = IdeaCommentForm(request.POST)
@@ -91,6 +95,9 @@ def idea_detail(request, idea_id):
 
 @login_required
 def idea_create(request):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     if request.method == 'POST':
         form = IdeaForm(request.POST, request.FILES)
         if form.is_valid():
@@ -106,6 +113,9 @@ def idea_create(request):
 
 @login_required
 def idea_vote_toggle(request, idea_id):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     idea = get_object_or_404(Idea, id=idea_id)
     vote = IdeaVote.objects.filter(idea=idea, user=request.user).first()
     if vote:

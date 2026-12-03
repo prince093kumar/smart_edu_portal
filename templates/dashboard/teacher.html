@@ -52,6 +52,8 @@
         {% endif %}
     </div>
 
+    {% include 'partials/teacher_tabs.html' with active_tab='overview' %}
+
     <!-- Metric Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="p-5 rounded-xl border border-border bg-card space-y-1">
@@ -69,6 +71,49 @@
         <div class="p-5 rounded-xl border border-border bg-card space-y-1">
             <p class="text-xs uppercase font-semibold text-muted-foreground">Course Quizzes</p>
             <p class="text-2xl font-extrabold text-purple-500">{{ total_quizzes }}</p>
+        </div>
+    </div>
+
+    <!-- My Created Courses Summary -->
+    <div class="p-6 rounded-xl border border-border bg-card space-y-4 shadow-sm">
+        <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-foreground">My Created Courses</h3>
+            <a href="{% url 'courses:teacher_courses' %}" class="text-xs font-semibold text-primary hover:underline">View All &rarr;</a>
+        </div>
+        <div class="divide-y divide-border">
+            {% for course in courses %}
+            <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1">
+                    <div class="flex items-center flex-wrap gap-2">
+                        <a href="{% url 'courses:detail' course.slug %}" class="text-sm font-semibold text-foreground hover:text-primary transition">
+                            {{ course.title }}
+                        </a>
+                        {% if course.requires_enrollment_id %}
+                        <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-primary/10 text-primary">
+                            ID: {{ course.enrollment_id }}
+                        </span>
+                        {% else %}
+                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                            Open Access
+                        </span>
+                        {% endif %}
+                    </div>
+                    <p class="text-xs text-muted-foreground">
+                        {{ course.enrolled_count }} enrolled student(s) &bull; {{ course.total_lessons }} lesson(s)
+                    </p>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <a href="{% url 'courses:students' course.slug %}" class="px-3 py-1.5 rounded bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 transition">
+                        Students &amp; Marks
+                    </a>
+                    <a href="{% url 'courses:detail' course.slug %}" class="px-3 py-1.5 rounded border border-border text-xs font-semibold hover:bg-muted transition">
+                        Manage
+                    </a>
+                </div>
+            </div>
+            {% empty %}
+            <p class="py-3 text-xs text-muted-foreground">You have not created any courses yet.</p>
+            {% endfor %}
         </div>
     </div>
 

@@ -3,11 +3,15 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
 from apps.courses.models import Course, Enrollment
+from apps.accounts.mixins import block_check_response
 from .models import Quiz, Question, Choice, Attempt, Assignment, Submission
 from .forms import QuizForm, QuestionForm, ChoiceForm, AssignmentForm, SubmissionForm, GradingForm
 
 @login_required
 def take_quiz(request, quiz_id):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     quiz = get_object_or_404(Quiz, id=quiz_id)
     course = quiz.course
 
@@ -72,8 +76,17 @@ def quiz_result(request, attempt_id):
 
 @login_required
 def assignment_detail(request, assignment_id):
+    blocked = block_check_response(request)
+    if blocked:
+        return blocked
     assignment = get_object_or_404(Assignment, id=assignment_id)
     course = assignment.course
+
+    if request.user.is_student:
+        if not Enrollment.objects.filter(student=request.user, course=course).exists():
+            messages.warning(request, 'Please enroll in the course to view and submit assignments.')
+            return redirect('courses:detail', slug=course.slug)
+
     submission = None
 
     if request.user.is_student:
@@ -102,6 +115,9 @@ def assignment_detail(request, assignment_id):
 # Teacher views
 @login_required
 def create_quiz(request, course_slug):
+    blocked = block_check_response(request, 'dashboard:teacher')
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=course_slug, teacher=request.user)
     if request.method == 'POST':
         form = QuizForm(request.POST)
@@ -140,6 +156,9 @@ def add_question(request, quiz_id):
 
 @login_required
 def create_assignment(request, course_slug):
+    blocked = block_check_response(request, 'dashboard:teacher')
+    if blocked:
+        return blocked
     course = get_object_or_404(Course, slug=course_slug, teacher=request.user)
     if request.method == 'POST':
         form = AssignmentForm(request.POST, request.FILES)
@@ -166,6 +185,9 @@ def submissions_list(request, assignment_id):
 
 @login_required
 def grade_submission(request, submission_id):
+    blocked = block_check_response(request, 'dashboard:teacher')
+    if blocked:
+        return blocked
     submission = get_object_or_404(Submission, id=submission_id, assignment__course__teacher=request.user)
     if request.method == 'POST':
         form = GradingForm(request.POST, instance=submission)
